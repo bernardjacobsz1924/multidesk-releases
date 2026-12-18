@@ -1,0 +1,43 @@
+name: Add fixed-name installer
+
+# Every release gets a copy of its installer named MultiDesk-Setup.exe, so the
+# website can always link to:
+#   https://github.com/bernardjacobsz1924/multidesk-releases/releases/latest/download/MultiDesk-Setup.exe
+# and the browser downloads the newest installer straight away.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to fix up (blank = latest release)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload MultiDesk-Setup.exe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAG}" ]; then
+            TAG=$(gh release view --repo "$REPO" --json tagName -q .tagName)
+          fi
+          echo "Release: $TAG"
+          SRC=$(gh release view "$TAG" --repo "$REPO" --json assets \
+                -q '[.assets[].name | select(test("^MultiDesk-Setup-.*\\.exe$"))][0]')
+          if [ -z "$SRC" ] || [ "$SRC" = "null" ]; then
+            echo "No MultiDesk-Setup-x.y.z.exe on $TAG" >&2; exit 1
+          fi
+          mkdir dl && cd dl
+          gh release download "$TAG" --repo "$REPO" --pattern "$SRC"
+          cp "$SRC" MultiDesk-Setup.exe
+          gh release upload "$TAG" MultiDesk-Setup.exe --repo "$REPO" --clobber
